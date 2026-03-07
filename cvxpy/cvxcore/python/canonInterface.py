@@ -148,9 +148,9 @@ def reduce_problem_data_tensor(A, var_length, quad_form: bool = False):
     cols = nonzero_rows // n_constr
 
     # construction of the indptr: use bincount instead of np.unique
+    counts = np.bincount(cols, minlength=n_cols)
     indptr = np.zeros(n_cols + 1, dtype=np.int64)
-    np.add.at(indptr, cols + 1, 1)
-    indptr = np.cumsum(indptr)
+    indptr[1:] = np.cumsum(counts)
 
     return reduced_A, indices, indptr, shape
 
