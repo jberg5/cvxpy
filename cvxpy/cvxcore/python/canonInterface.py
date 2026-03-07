@@ -114,7 +114,18 @@ def reduce_problem_data_tensor(A, var_length, quad_form: bool = False):
     A.eliminate_zeros()
     A_coo = A.tocoo()
 
-    unique_old_row, reduced_row = np.unique(A_coo.row, return_inverse=True)
+    # Find unique nonzero rows and build a compact row mapping.
+    # Use O(n+m) boolean indexing instead of O(n log n) np.unique+sort.
+    n_total_rows = A_coo.shape[0]
+    row_has_entry = np.zeros(n_total_rows, dtype=bool)
+    row_has_entry[A_coo.row] = True
+    unique_old_row = np.where(row_has_entry)[0]
+
+    # Build inverse mapping: old row index -> compact row index
+    row_map = np.empty(n_total_rows, dtype=np.int64)
+    row_map[unique_old_row] = np.arange(len(unique_old_row), dtype=np.int64)
+    reduced_row = row_map[A_coo.row]
+
     reduced_A_shape = (unique_old_row.size, A_coo.shape[1])
 
     # remap the rows
@@ -136,11 +147,9 @@ def reduce_problem_data_tensor(A, var_length, quad_form: bool = False):
     # cols holds the column corresponding to each row in nonzero_rows
     cols = nonzero_rows // n_constr
 
-    # construction of the indptr: scan through cols, and find
-    # the structure of the column index pointer
+    # construction of the indptr: use bincount instead of np.unique
     indptr = np.zeros(n_cols + 1, dtype=np.int64)
-    positions, counts = np.unique(cols, return_counts=True)
-    indptr[positions+1] = counts
+    np.add.at(indptr, cols + 1, 1)
     indptr = np.cumsum(indptr)
 
     return reduced_A, indices, indptr, shape
