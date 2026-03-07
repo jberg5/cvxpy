@@ -115,16 +115,23 @@ def reduce_problem_data_tensor(A, var_length, quad_form: bool = False):
     A_coo = A.tocoo()
 
     # Find unique nonzero rows and build a compact row mapping.
-    # Use O(n+m) boolean indexing instead of O(n log n) np.unique+sort.
+    # Two strategies depending on sparsity:
+    #   - Dense (nnz > 10% of rows): O(n+m) boolean indexing avoids sorting
+    #   - Sparse (nnz << rows): O(n log n) np.unique avoids huge allocation
     n_total_rows = A_coo.shape[0]
-    row_has_entry = np.zeros(n_total_rows, dtype=bool)
-    row_has_entry[A_coo.row] = True
-    unique_old_row = np.where(row_has_entry)[0]
+    nnz = A_coo.nnz
 
-    # Build inverse mapping: old row index -> compact row index
-    row_map = np.empty(n_total_rows, dtype=np.int64)
-    row_map[unique_old_row] = np.arange(len(unique_old_row), dtype=np.int64)
-    reduced_row = row_map[A_coo.row]
+    if nnz > n_total_rows // 10:
+        # Dense case: boolean indexing is faster than sorting
+        row_has_entry = np.zeros(n_total_rows, dtype=bool)
+        row_has_entry[A_coo.row] = True
+        unique_old_row = np.where(row_has_entry)[0]
+        row_map = np.empty(n_total_rows, dtype=np.int64)
+        row_map[unique_old_row] = np.arange(len(unique_old_row), dtype=np.int64)
+        reduced_row = row_map[A_coo.row]
+    else:
+        # Sparse case: np.unique is faster (small array to sort)
+        unique_old_row, reduced_row = np.unique(A_coo.row, return_inverse=True)
 
     reduced_A_shape = (unique_old_row.size, A_coo.shape[1])
 
